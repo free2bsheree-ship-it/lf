@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>yejs.lol</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Montserrat:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    html, body {
+      height: 100%; margin: 0; padding: 0;
+      background: #111; color: #fff;
+      font-family: 'Montserrat', sans-serif;
+      overflow: hidden; user-select: none;
+    }
+    body { background: transparent; transition: background 1s; text-transform: lowercase; }
+ 
+    #snow-canvas {
+      position: fixed; top: 0; left: 0;
+      width: 100vw; height: 100vh;
+      z-index: 1; pointer-events: none;
+    }
+    #wallpaper {
+      position: fixed; top: 0; left: 0;
+      width: 100vw; height: 100vh;
+      object-fit: cover; z-index: 0;
+      filter: grayscale(1) brightness(0.5);
+      transition: filter 1s; pointer-events: none;
+    }
+    .desktop { position: relative; width: 100vw; height: 100vh; z-index: 2; }
+ 
+    #icons {
+      position: absolute; top: 32px; left: 32px;
+      display: flex; flex-direction: column; gap: 32px; z-index: 2;
+    }
+    .icon {
+      width: 72px; display: flex; flex-direction: column;
+      align-items: center; cursor: pointer; opacity: 0.92;
+      transition: transform 0.2s, box-shadow 0.2s;
+      border-radius: 16px; padding: 8px 0 4px 0;
+      background: rgba(30,30,30,0.2);
+      box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+      backdrop-filter: blur(2px);
+      animation: iconIn 0.7s cubic-bezier(.77,0,.18,1);
+    }
+    .icon:hover { transform: scale(1.08) translateY(-4px); background: rgba(255,255,255,0.05); opacity: 1; }
+    .icon img { width: 48px; height: 48px; filter: grayscale(1) contrast(1.2); border-radius: 12px; margin-bottom: 4px; }
+    .icon span { font-size: 13px; color: #fff; text-shadow: 0 1px 2px #000; font-weight: 700; text-align: center; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @keyframes iconIn { 0%{opacity:0;transform:scale(0.7) translateY(30px)} 100%{opacity:1;transform:scale(1) translateY(0)} }
+    #icon-template { display: none; }
+ 
+    .tasks { display: flex; align-items: center; gap: 10px; }
+    .task-icon {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 10px; border-radius: 10px;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+      color: #fff; opacity: 0; transform: scale(0.9);
+      transition: opacity .2s, transform .2s; cursor: pointer;
+    }
+    .task-icon.visible { opacity: 1; transform: scale(1); }
+ 
+    .window {
+      position: fixed; width: min(600px, calc(100vw - 16px));
+      max-height: calc(100vh - 120px);
+      background: rgba(20,20,20,0.35); border-radius: 14px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.35); z-index: 18;
+      border: 1.5px solid rgba(255,255,255,0.08);
+      backdrop-filter: blur(10px) saturate(120%);
+      display: none; overflow: hidden;
+      opacity: 0; transform: scale(0.96) translateY(8px);
+      transition: opacity .18s, transform .18s;
+    }
+    #terminal-window { width: min(800px, calc(100vw - 16px)); }
+    .window.visible { opacity: 1; transform: scale(1) translateY(0); }
+    .window-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 4px 8px; font-weight: 700; letter-spacing: 0.03em;
+      user-select: none; cursor: move;
+    }
+    .window-header span { display: block; flex: 1; font-size: 14px; font-weight: 400; color: rgba(255,255,255,0.8); }
+    .window-body { padding: 16px; box-sizing: border-box; }
+    .close-btn {
+      background: none; border: none; color: #fff; font-size: 14px;
+      width: 24px; height: 24px; display: inline-flex;
+      align-items: center; justify-content: center; border-radius: 6px; cursor: pointer;
+    }
+    .close-btn:hover { background: rgba(255,255,255,0.08); }
+ 
+    #notepad-text {
+      width: 100%; height: 380px; background: rgba(17,17,17,0.35);
+      color: #fff; border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px; outline: none; padding: 10px;
+      font-family: monospace; font-size: 14px; resize: none; box-sizing: border-box;
+    }
+    .terminal-body { display: flex; flex-direction: column; height: 380px; }
+    #terminal-output {
+      flex: 1; overflow-y: auto; background: transparent;
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
+      padding: 10px; font-family: monospace; font-size: 14px; margin-bottom: 10px;
+    }
+    #terminal-window { background: rgba(15,15,15,0.3); }
+ 
+    /* ── MUSIC ── */
+    #music-window {
+      background: rgba(10,10,10,0.92) !important;
+      border: 1.5px solid rgba(255,255,255,0.13) !important;
+      width: min(520px, calc(100vw - 16px));
+    }
+    #music-window .window-body { padding: 0; display: flex; flex-direction: column; }
+    #player-hero {
+      display: flex; flex-direction: column; align-items: center;
+      padding: 22px 24px 14px;
+      background: linear-gradient(160deg, rgba(50,50,50,0.4) 0%, rgba(15,15,15,0) 100%);
+      position: relative;
+    }
+    #player-hero::before {
+      content:''; position:absolute; inset:0;
+      background: radial-gradient(ellipse at 50% 0%, rgba(180,180,180,0.07) 0%, transparent 70%);
+      pointer-events:none;
+    }
+    #waveform { display:flex; align-items:center; gap:3px; height:44px; margin-bottom:14px; }
+    .wave-bar {
+      width:4px; background:rgba(255,255,255,0.75); border-radius:2px;
+      transform-origin:bottom; animation:waveAnim 0.8s ease-in-out infinite alternate;
+    }
+    .wave-bar:nth-child(1){height:20%;animation-delay:0s}.wave-bar:nth-child(2){height:60%;animation-delay:.07s}
+    .wave-bar:nth-child(3){height:35%;animation-delay:.14s}.wave-bar:nth-child(4){height:80%;animation-delay:.21s}
+    .wave-bar:nth-child(5){height:50%;animation-delay:.28s}.wave-bar:nth-child(6){height:90%;animation-delay:.35s}
+    .wave-bar:nth-child(7){height:45%;animation-delay:.42s}.wave-bar:nth-child(8){height:70%;animation-delay:.49s}
+    .wave-bar:nth-child(9){height:30%;animation-delay:.56s}.wave-bar:nth-child(10){height:65%;animation-delay:.63s}
+    .wave-bar:nth-child(11){height:40%;animation-delay:.70s}.wave-bar:nth-child(12){height:85%;animation-delay:.77s}
+    .wave-bar:nth-child(13){height:55%;animation-delay:.84s}.wave-bar:nth-child(14){height:25%;animation-delay:.91s}
+    .wave-bar:nth-child(15){height:75%;animation-delay:.98s}.wave-bar:nth-child(16){height:42%;animation-delay:1.05s}
+    .wave-bar:nth-child(17){height:62%;animation-delay:1.12s}.wave-bar:nth-child(18){height:88%;animation-delay:1.19s}
+    .wave-bar:nth-child(19){height:33%;animation-delay:1.26s}.wave-bar:nth-child(20){height:58%;animation-delay:1.33s}
+    @keyframes waveAnim {
+      0%{transform:scaleY(0.25);opacity:0.4} 100%{transform:scaleY(1);opacity:1}
+    }
+    #waveform.paused .wave-bar { animation-play-state:paused; }
+    #music-title { font-size:14px; font-weight:700; color:#fff; letter-spacing:0.03em; text-align:center; text-shadow:0 2px 8px #000; margin-bottom:3px; line-height:1.35; max-width:360px; }
+    #music-artist { font-size:11px; color:rgba(255,255,255,0.45); letter-spacing:0.08em; text-align:center; margin-bottom:14px; font-family:'Space Mono',monospace; }
+    #progress-wrap { width:100%; display:flex; align-items:center; gap:8px; margin-bottom:14px; padding:0 2px; }
+    #progress-bar { flex:1; height:4px; background:rgba(255,255,255,0.12); border-radius:2px; cursor:pointer; overflow:hidden; }
+    #progress-fill { height:100%; background:#fff; border-radius:2px; width:0%; transition:width 0.5s linear; }
+    .time-label { font-size:10px; color:rgba(255,255,255,0.4); font-family:'Space Mono',monospace; min-width:32px; }
+    .time-label:last-child { text-align:right; }
+    #music-controls { display:flex; gap:6px; align-items:center; justify-content:center; margin-bottom:8px; }
+    #music-controls button {
+      background:none; border:none; color:#fff; font-size:18px;
+      border-radius:50%; width:38px; height:38px;
+      display:flex; align-items:center; justify-content:center;
+      transition:background 0.2s,transform 0.15s; cursor:pointer; outline:none;
+    }
+    #music-controls button:hover { background:rgba(255,255,255,0.08); transform:scale(1.1); }
+    #play { width:50px!important; height:50px!important; font-size:20px!important; background:rgba(255,255,255,0.12)!important; border:1px solid rgba(255,255,255,0.2)!important; }
+    #play:hover { background:rgba(255,255,255,0.22)!important; }
+ 
+    /* VOLUME BOOST ROW */
+    #vol-row {
+      display:flex; align-items:center; gap:10px;
+      padding:0 20px 14px; width:100%; box-sizing:border-box;
+    }
+    #volume-btn {
+      background:none; border:none; color:#fff; font-size:18px;
+      cursor:pointer; flex-shrink:0; width:32px; height:32px;
+      display:flex; align-items:center; justify-content:center;
+      border-radius:50%; transition:background 0.2s; filter:grayscale(1);
+    }
+    #volume-btn:hover { background:rgba(255,255,255,0.08); }
+    #volume-slider {
+      flex:1; height:5px; cursor:pointer;
+      -webkit-appearance:none; appearance:none;
+      background: linear-gradient(to right, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.9) var(--vol-pct,33.33%), rgba(255,255,255,0.18) var(--vol-pct,33.33%));
+      border-radius:3px; outline:none;
+    }
+    #volume-slider::-webkit-slider-thumb {
+      -webkit-appearance:none; width:14px; height:14px;
+      border-radius:50%; background:#fff; cursor:pointer;
+      box-shadow:0 0 4px rgba(0,0,0,0.4);
+    }
+    #volume-slider::-moz-range-thumb {
+      width:14px; height:14px; border-radius:50%;
+      background:#fff; cursor:pointer; border:none;
+    }
+    #vol-pct { font-size:11px; font-family:'Space Mono',monospace; color:rgba(255,255,255,0.5); min-width:40px; text-align:right; }
+ 
+    /* PLAYLIST */
+    #playlist-section { border-top:1px solid rgba(255,255,255,0.07); max-height:210px; overflow-y:auto; padding:6px 0; }
+    #playlist-section::-webkit-scrollbar { width:4px; }
+    #playlist-section::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.15); border-radius:2px; }
+    .playlist-item { display:flex; align-items:center; gap:10px; padding:8px 18px; cursor:pointer; transition:background 0.15s; }
+    .playlist-item:hover { background:rgba(255,255,255,0.05); }
+    .playlist-item.active { background:rgba(255,255,255,0.09); }
+    .pl-num { font-family:'Space Mono',monospace; font-size:10px; color:rgba(255,255,255,0.3); min-width:18px; text-align:right; }
+    .pl-title { font-size:12px; color:rgba(255,255,255,0.75); flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .playlist-item.active .pl-title { color:#fff; font-weight:700; }
+    .pl-icon { font-size:9px; color:rgba(255,255,255,0.3); }
+    .playlist-item.active .pl-icon { color:#fff; }
+    #music-window audio { display:none; }
+ 
+    /* DISCORD FAB */
+    #discord-fab { position:fixed; bottom:64px; right:20px; z-index:30; display:flex; flex-direction:column; align-items:center; gap:6px; }
+    #discord-btn { width:48px; height:48px; border-radius:50%; background:rgba(88,101,242,0.85); border:1.5px solid rgba(255,255,255,0.15); display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 4px 20px rgba(88,101,242,0.4); transition:transform 0.2s,background 0.2s; text-decoration:none; animation:discordPulse 3s ease-in-out infinite; }
+    #discord-btn:hover { transform:scale(1.1) translateY(-2px); background:rgba(88,101,242,1); }
+    #discord-btn svg { width:26px; height:26px; fill:#fff; }
+    #discord-label { font-size:10px; color:rgba(255,255,255,0.55); letter-spacing:0.06em; font-family:'Space Mono',monospace; background:rgba(20,20,20,0.7); padding:2px 8px; border-radius:4px; }
+    @keyframes discordPulse { 0%,100%{box-shadow:0 4px 20px rgba(88,101,242,0.4)} 50%{box-shadow:0 4px 32px rgba(88,101,242,0.7)} }
+ 
+    /* THEME */
+    #theme-btn { position:fixed; bottom:64px; left:20px; z-index:30; background:rgba(20,20,20,0.75); border:1.5px solid rgba(255,255,255,0.12); color:#fff; font-family:'Space Mono',monospace; font-size:10px; padding:6px 12px; border-radius:20px; cursor:pointer; letter-spacing:0.08em; transition:background 0.2s,transform 0.2s; backdrop-filter:blur(6px); }
+    #theme-btn:hover { background:rgba(50,50,50,0.9); transform:translateY(-2px); }
+    #theme-panel { position:fixed; bottom:110px; left:20px; z-index:31; background:rgba(15,15,15,0.94); border:1.5px solid rgba(255,255,255,0.1); border-radius:12px; padding:10px 0; display:none; flex-direction:column; min-width:185px; backdrop-filter:blur(12px); box-shadow:0 8px 32px rgba(0,0,0,0.5); animation:fadeUp 0.18s ease; }
+    #theme-panel.open { display:flex; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+    .theme-option { padding:10px 18px; font-size:12px; font-family:'Space Mono',monospace; color:rgba(255,255,255,0.65); cursor:pointer; transition:background 0.15s,color 0.15s; display:flex; align-items:center; gap:10px; letter-spacing:0.04em; }
+    .theme-option:hover { background:rgba(255,255,255,0.07); color:#fff; }
+    .theme-option.active { color:#fff; font-weight:700; }
+    .theme-dot { width:10px; height:10px; border-radius:50%; border:1.5px solid rgba(255,255,255,0.3); flex-shrink:0; }
+ 
+    /* PROFILE POPUP */
+    #profile-popup { position:fixed; display:none; flex-direction:column; align-items:center; min-width:260px; background:rgba(20,20,20,0.30); border-radius:18px; box-shadow:0 8px 32px rgba(0,0,0,0.25); padding:32px 28px 24px; z-index:100; border:1.5px solid rgba(255,255,255,0.12); opacity:0; transform:scale(0.96) translate3d(0,8px,0); transition:opacity .18s,transform .18s; backdrop-filter:blur(12px) saturate(120%); bottom:72px; left:80px; right:auto; }
+    #profile-popup.popup-visible { opacity:1; transform:scale(1) translate3d(0,0,0); }
+    #profile-popup .pfp { width:72px; height:72px; border-radius:50%; margin-bottom:12px; border:2.5px solid #fff; background:#222; object-fit:cover; filter:grayscale(1); }
+    #profile-popup .name { font-size:20px; font-weight:700; color:#fff; margin-bottom:4px; text-align:center; text-shadow:0 2px 8px #000; }
+    #profile-popup .status { font-size:14px; color:#bbb; margin-bottom:10px; text-align:center; display:flex; align-items:center; justify-content:center; gap:6px; }
+    #profile-popup .status-dot { width:10px; height:10px; border-radius:50%; display:inline-block; background:#bbb; animation:statusPulse 1.2s infinite alternate; }
+    @keyframes statusPulse { 0%{box-shadow:0 0 0 0 rgba(255,255,255,0.12)} 100%{box-shadow:0 0 8px 4px rgba(255,255,255,0.18)} }
+    #profile-popup .custom-text { font-size:15px; color:#fff; margin-bottom:16px; text-align:center; opacity:0.8; }
+ 
+    #panel { position:fixed; left:8px; right:8px; bottom:8px; height:44px; background:rgba(20,20,20,0.7); border:1.5px solid rgba(255,255,255,0.08); border-radius:12px; box-shadow:0 -2px 16px rgba(0,0,0,0.18); display:flex; align-items:center; justify-content:space-between; z-index:20; padding:0 24px; animation:panelIn 1.1s cubic-bezier(.77,0,.18,1); backdrop-filter:blur(8px) saturate(120%); }
+    @keyframes panelIn { 0%{opacity:0;transform:translateY(48px)} 100%{opacity:1;transform:translateY(0)} }
+    #panel .left { display:flex; align-items:center; gap:8px; }
+    #panel .right { display:flex; align-items:center; gap:18px; }
+    #profile-pic { width:32px; height:32px; border-radius:50%; border:2px solid #fff; object-fit:cover; background:#222; filter:grayscale(1); cursor:pointer; }
+    #profile-name { font-size:16px; font-weight:700; color:#fff; letter-spacing:0.02em; text-shadow:0 1px 4px #000; margin-right:8px; }
+    .clock { font-size:16px; font-weight:700; color:#fff; letter-spacing:0.04em; text-shadow:0 2px 8px #000; min-width:80px; text-align:right; }
+ 
+    body.theme-runner #snow-canvas{display:none} body.theme-runner #wallpaper{filter:grayscale(0) brightness(0.55) saturate(1.3)} body.theme-runner .window,body.theme-runner #panel{background:rgba(10,25,10,0.75)!important;border-color:rgba(0,255,80,0.18)!important}
+    body.theme-balenciaga #snow-canvas{display:none} body.theme-balenciaga #wallpaper{filter:sepia(0.6) brightness(0.5) contrast(1.2)} body.theme-balenciaga .window,body.theme-balenciaga #panel{background:rgba(20,15,5,0.8)!important;border-color:rgba(200,160,80,0.2)!important}
+    body.theme-asics #snow-canvas{display:none} body.theme-asics #wallpaper{filter:grayscale(1) brightness(0.4) contrast(1.4)} body.theme-asics .window,body.theme-asics #panel{background:rgba(5,5,5,0.85)!important;border-color:rgba(255,50,50,0.2)!important}
+    body.theme-airforces #snow-canvas{display:none} body.theme-airforces #wallpaper{filter:grayscale(1) brightness(0.35) contrast(1.3)} body.theme-airforces .window,body.theme-airforces #panel{background:rgba(8,8,8,0.9)!important;border-color:rgba(255,255,255,0.05)!important}
+    body.theme-void #snow-canvas{display:none} body.theme-void #wallpaper{filter:grayscale(1) brightness(0.1)} body.theme-void .window,body.theme-void #panel{background:rgba(0,0,0,0.95)!important;border-color:rgba(255,255,255,0.04)!important}
+ 
+    @media(max-width:700px){
+      #icons{left:8px;top:8px} .icon{width:60px} .icon img{width:40px;height:40px} .icon span{font-size:12px}
+      #panel{padding:0 8px} #tasks{max-width:50vw;overflow-x:auto}
+      #profile-popup{right:8px;left:8px;min-width:unset}
+      .window{width:calc(100vw - 16px);max-height:calc(100vh - 100px)}
+      #terminal-window{width:calc(100vw - 16px)}
+      #discord-fab{bottom:60px;right:12px} #theme-btn{bottom:60px;left:12px}
+    }
+  </style>
+</head>
+<body>
+  <canvas id="snow-canvas"></canvas>
+  <img id="wallpaper" src="./assets/wallpaper/DCA3UhDIVf.jpg">
+ 
+  <div class="desktop">
+    <div id="icons"></div>
+    <template id="icon-template">
+      <div class="icon"><img src=""><span></span></div>
+    </template>
+ 
+    <!-- MUSIC WINDOW -->
+    <div id="music-window" class="window" style="left:600px;top:120px;">
+      <div class="window-header" id="music-drag">
+        <span>mpv — yejs.lol</span>
+        <button class="close-btn" id="music-close">✕</button>
+      </div>
+      <div class="window-body">
+        <div id="player-hero">
+          <div id="waveform" class="paused">
+            <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+            <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+            <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+            <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+            <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+            <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+            <div class="wave-bar"></div><div class="wave-bar"></div>
+          </div>
+          <div id="music-title">yejs.lol</div>
+          <div id="music-artist">yejs</div>
+          <div id="progress-wrap">
+            <span class="time-label" id="time-current">0:00</span>
+            <div id="progress-bar"><div id="progress-fill"></div></div>
+            <span class="time-label" id="time-total">0:00</span>
+          </div>
+          <div id="music-controls">
+            <button id="loop" title="loop">∞</button>
+            <button id="prev">&#9198;</button>
+            <button id="play">&#9654;</button>
+            <button id="next">&#9197;</button>
+          </div>
+        </div>
+        <div id="vol-row">
+          <button id="volume-btn">🔊</button>
+          <input type="range" id="volume-slider" min="0" max="300" value="100" step="1">
+          <span id="vol-pct">100%</span>
+        </div>
+        <div id="playlist-section"></div>
+        <audio id="audio" crossorigin="anonymous"></audio>
+      </div>
+    </div>
+ 
+    <!-- NOTEPAD -->
+    <div id="notepad-window" class="window" style="left:80px;top:100px;background:rgba(15,15,15,0.3)">
+      <div class="window-header" id="notepad-drag">
+        <span>unsaved document — yejs</span>
+        <button class="close-btn" id="notepad-close">✕</button>
+      </div>
+      <div class="window-body">
+        <textarea id="notepad-text" placeholder=" "></textarea>
+      </div>
+    </div>
+ 
+    <!-- BIO -->
+    <div id="bio-window" class="window" style="left:280px;top:180px;background:rgba(15,15,15,0.3)">
+      <div class="window-header" id="bio-drag">
+        <span>yejs — about</span>
+        <button class="close-btn" id="bio-close">✕</button>
+      </div>
+      <div class="window-body" id="bio-body" style="display:flex;flex-direction:column;align-items:center;gap:12px;">
+        <img id="bio-pfp" src="" alt="pfp" style="width:88px;height:88px;border-radius:50%;border:2px solid rgba(255,255,255,0.9);object-fit:cover;filter:grayscale(1);box-shadow:0 2px 12px rgba(0,0,0,0.25);" />
+        <div id="bio-name" style="font-weight:700;letter-spacing:0.03em;text-shadow:0 2px 8px #000;">yejs</div>
+        <div id="bio-custom" style="opacity:0.9;text-align:center;white-space:pre-line;"></div>
+        <a href="https://discord.com/users/yejs" target="_blank" rel="noopener"
+           style="display:inline-flex;align-items:center;gap:7px;margin-top:4px;padding:7px 16px;background:rgba(88,101,242,0.18);border:1px solid rgba(88,101,242,0.4);border-radius:8px;text-decoration:none;color:#fff;font-size:12px;letter-spacing:0.05em;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="rgba(88,101,242,1)"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/></svg>
+          yejs
+        </a>
+      </div>
+    </div>
+ 
+    <!-- TERMINAL -->
+    <div id="terminal-window" class="window" style="left:520px;top:140px;background:rgba(15,15,15,0.3)">
+      <div class="window-header" id="terminal-drag">
+        <span>yejs@yejs.lol:~</span>
+        <button class="close-btn" id="terminal-close">✕</button>
+      </div>
+      <div class="window-body terminal-body">
+        <div id="terminal-output" tabindex="0"></div>
+      </div>
+    </div>
+ 
+    <div id="profile-popup">
+      <img class="pfp" src="" alt="pfp">
+      <div class="name"></div>
+      <div class="status"></div>
+      <div class="custom-text"></div>
+    </div>
+ 
+    <div id="panel">
+      <div class="left">
+        <div id="profile-group" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+          <img id="profile-pic" src="https://cdn.discordapp.com/embed/avatars/0.png">
+          <span id="profile-name">yejs</span>
+        </div>
+      </div>
+      <div class="tasks" id="tasks"></div>
+      <div class="right"><span class="clock"></span></div>
+    </div>
+  </div>
+ 
+  <!-- DISCORD FAB -->
+  <div id="discord-fab">
+    <a id="discord-btn" href="https://discord.com/users/yejs" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/></svg>
+    </a>
+    <span id="discord-label">yejs</span>
+  </div>
+ 
+  <button id="theme-btn" onclick="toggleThemePanel()">◈ theme</button>
+  <div id="theme-panel">
+    <div class="theme-option active" data-theme="default"    onclick="setTheme('default')"><span class="theme-dot" style="background:#222;"></span>black snowballs</div>
+    <div class="theme-option" data-theme="runner"            onclick="setTheme('runner')"><span class="theme-dot" style="background:#0a1a0a;border-color:rgba(0,255,80,.4);"></span>track runner</div>
+    <div class="theme-option" data-theme="balenciaga"        onclick="setTheme('balenciaga')"><span class="theme-dot" style="background:#1a150a;border-color:rgba(200,160,80,.4);"></span>balenciaga</div>
+    <div class="theme-option" data-theme="asics"             onclick="setTheme('asics')"><span class="theme-dot" style="background:#0a0000;border-color:rgba(255,50,50,.4);"></span>black asics</div>
+    <div class="theme-option" data-theme="airforces"         onclick="setTheme('airforces')"><span class="theme-dot" style="background:#060606;"></span>black air forces</div>
+    <div class="theme-option" data-theme="void"              onclick="setTheme('void')"><span class="theme-dot" style="background:#000;border-color:rgba(255,255,255,.05);"></span>void</div>
+  </div>
+ 
+  <script>
+    /* SNOWBALLS */
+    (function(){
+      const c=document.getElementById('snow-canvas'),ctx=c.getContext('2d');
+      let W,H,balls=[];
+      function resize(){W=c.width=window.innerWidth;H=c.height=window.innerHeight;}
+      resize();window.addEventListener('resize',resize);
+      const rand=(a,b)=>a+Math.random()*(b-a);
+      const mkBall=()=>({x:rand(0,W),y:rand(-H,0),r:rand(3,14),vx:rand(-0.6,0.6),vy:rand(0.5,2.2),o:rand(0.15,0.55)});
+      for(let i=0;i<60;i++){const b=mkBall();b.y=rand(0,H);balls.push(b);}
+      function draw(){
+        ctx.clearRect(0,0,W,H);
+        balls.forEach(b=>{
+          ctx.save();ctx.globalAlpha=b.o;
+          const g=ctx.createRadialGradient(b.x,b.y,0,b.x,b.y,b.r);
+          g.addColorStop(0,'rgba(80,80,80,1)');g.addColorStop(0.6,'rgba(30,30,30,0.9)');g.addColorStop(1,'rgba(0,0,0,0)');
+          ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();ctx.restore();
+          b.x+=b.vx;b.y+=b.vy;
+          if(b.y-b.r>H||b.x+b.r<0||b.x-b.r>W)Object.assign(b,mkBall());
+        });
+        requestAnimationFrame(draw);
+      }
+      draw();
+    })();
+ 
+    /* THEME */
+    function toggleThemePanel(){document.getElementById('theme-panel').classList.toggle('open');}
+    function setTheme(n){
+      document.body.className=n==='default'?'':'theme-'+n;
+      document.querySelectorAll('.theme-option').forEach(el=>el.classList.toggle('active',el.dataset.theme===n));
+      localStorage.setItem('yejs_theme',n);
+      document.getElementById('theme-panel').classList.remove('open');
+    }
+    document.addEventListener('click',e=>{
+      const p=document.getElementById('theme-panel'),b=document.getElementById('theme-btn');
+      if(p.classList.contains('open')&&!p.contains(e.target)&&e.target!==b)p.classList.remove('open');
+    });
+ 
+    /* MUSIC LIST */
+    const musicList=[
+      {title:"YNW Melly — No Heart",                     src:"./music/no_heart.mp3"},
+      {title:"NoCap — Ghetto Angels",                    src:"./music/nocap_ghetto_angels.mp3"},
+      {title:"Tee Grizzley — First Day Out",              src:"./music/tee_grizzley_first_day_out.mp3"},
+      {title:"PnB Rock — Middle Child ft. XXXTENTACION",  src:"./music/pnb_rock_middle_child.mp3"},
+      {title:"Polo G — Through Da Storm",                 src:"./music/polo_g_through_da_storm.mp3"},
+      {title:"Meek Mill — God Did",                       src:"./music/meek_mill_god_did.mp3"},
+      {title:"Autumn! — One Way",                         src:"./music/autumn_one_way.mp3"},
+      {title:"d4vd — Here With Me",                       src:"./music/d4vd_here_with_me.mp3"},
+      {title:"d4vd — Romantic Homicide",                  src:"./music/d4vd_romantic_homicide.mp3"},
+      {title:"Risk Taker",                                src:"./music/risk_taker.mp3"},
+      {title:"Unknown Track",                             src:"./music/unknown_track.mp3"},
+      {title:"walk away as the door slams",               src:"./music/walk_away.mp3"},
+      {title:"backstage ft zayguapkid & bloody",          src:"./music/backstage.mp3"},
+      {title:"rainsnow",                                  src:"./music/rainsnow.mp3"},
+      {title:"early bird",                                src:"./music/early_bird.mp3"},
+      {title:"ain't gone lie",                            src:"./music/aint_gone_lie.mp3"}
+    ];
+ 
+    /* WEB AUDIO API — volume boost up to 300% */
+    const audioEl=document.getElementById('audio');
+    let audioCtx=null,gainNode=null;
+ 
+    function initAudio(){
+      if(audioCtx)return;
+      audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+      gainNode=audioCtx.createGain();
+      gainNode.connect(audioCtx.destination);
+      audioCtx.createMediaElementSource(audioEl).connect(gainNode);
+      applyVolume(parseInt(document.getElementById('volume-slider').value));
+    }
+    function applyVolume(pct){
+      if(gainNode)gainNode.gain.setTargetAtTime(pct/100,audioCtx.currentTime,0.01);
+      document.getElementById('vol-pct').textContent=pct+'%';
+      const vb=document.getElementById('volume-btn');
+      vb.textContent=pct===0?'🔇':pct>200?'🔥':pct>100?'📢':pct>50?'🔊':'🔉';
+      // update slider gradient
+      const slider=document.getElementById('volume-slider');
+      slider.style.setProperty('--vol-pct',(pct/300*100).toFixed(1)+'%');
+    }
+ 
+    let currentTrack=0,isPlaying=false,isLooping=false,isMuted=false,savedVol=100;
+ 
+    function playTrack(idx){
+      currentTrack=idx;
+      audioEl.src=musicList[idx].src;
+      document.getElementById('music-title').textContent=musicList[idx].title;
+      document.getElementById('music-artist').textContent='yejs';
+      renderPlaylist();
+      initAudio();
+      if(audioCtx.state==='suspended')audioCtx.resume();
+      audioEl.play().catch(()=>{});
+    }
+    function togglePlay(){
+      initAudio();
+      if(audioCtx.state==='suspended')audioCtx.resume();
+      if(!audioEl.src||audioEl.src===window.location.href){playTrack(0);return;}
+      isPlaying?audioEl.pause():audioEl.play().catch(()=>{});
+    }
+    function prevTrack(){playTrack((currentTrack-1+musicList.length)%musicList.length);}
+    function nextTrack(){playTrack((currentTrack+1)%musicList.length);}
+    function toggleLoop(){isLooping=!isLooping;document.getElementById('loop').style.color=isLooping?'#4CAF50':'#fff';}
+    function toggleMute(){
+      const vs=document.getElementById('volume-slider');
+      if(isMuted){vs.value=savedVol;applyVolume(savedVol);isMuted=false;}
+      else{savedVol=parseInt(vs.value);vs.value=0;applyVolume(0);isMuted=true;}
+    }
+ 
+    audioEl.addEventListener('play',()=>{
+      isPlaying=true;
+      document.getElementById('play').innerHTML='&#10073;&#10073;';
+      document.getElementById('waveform').classList.remove('paused');
+    });
+    audioEl.addEventListener('pause',()=>{
+      isPlaying=false;
+      document.getElementById('play').innerHTML='&#9654;';
+      document.getElementById('waveform').classList.add('paused');
+    });
+    audioEl.addEventListener('ended',()=>isLooping?(audioEl.currentTime=0,audioEl.play()):nextTrack());
+ 
+    let progInt=null;
+    const fmt=s=>{s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+    audioEl.addEventListener('play',()=>{
+      clearInterval(progInt);
+      progInt=setInterval(()=>{
+        const cur=audioEl.currentTime,dur=audioEl.duration||0;
+        document.getElementById('progress-fill').style.width=dur?(cur/dur*100)+'%':'0%';
+        document.getElementById('time-current').textContent=fmt(cur);
+        document.getElementById('time-total').textContent=fmt(dur);
+      },600);
+    });
+    audioEl.addEventListener('pause',()=>clearInterval(progInt));
+    document.getElementById('progress-bar').addEventListener('click',function(e){
+      if(!audioEl.duration)return;
+      audioEl.currentTime=((e.clientX-this.getBoundingClientRect().left)/this.offsetWidth)*audioEl.duration;
+    });
+    document.getElementById('volume-slider').addEventListener('input',function(){
+      isMuted=parseInt(this.value)===0;
+      applyVolume(parseInt(this.value));
+    });
+    document.getElementById('volume-btn').addEventListener('click',toggleMute);
+ 
+    function renderPlaylist(){
+      const c=document.getElementById('playlist-section');c.innerHTML='';
+      musicList.forEach((t,i)=>{
+        const el=document.createElement('div');
+        el.className='playlist-item'+(i===currentTrack?' active':'');
+        el.innerHTML=`<span class="pl-num">${i+1}</span><span class="pl-title">${t.title}</span><span class="pl-icon">${i===currentTrack&&isPlaying?'▶':''}</span>`;
+        el.onclick=()=>playTrack(i);
+        c.appendChild(el);
+      });
+    }
+ 
+    /* DEFAULTS */
+    const defaultProfilePic="https://cdn.discordapp.com/embed/avatars/0.png";
+    const defaultProfileName="yejs";
+    const defaultWallpapers=["./assets/wallpaper/DCA3UhDIVf.jpg"];
+    const defaultIcons=[
+      {img:"./assets/icons/VAtuAVJFG3.png",label:"xed",type:"notepad"},
+      {img:"./assets/icons/77Ai7oI52h.png",label:"kitty",type:"terminal"},
+      {img:"./assets/icons/KU2GZgmQXz.png",label:"mpv",type:"music"},
+      {img:defaultProfilePic,label:"bio",type:"bio",dynamic:true}
+    ];
+    let iconList=[],lanyardId="1318734754073411614",customText="";
+ 
+    function ensureTask(id,lbl,ico){
+      const bar=document.getElementById('tasks');let el=document.getElementById(id);
+      if(!el){
+        el=document.createElement('button');el.id=id;el.className='task-icon';
+        const img=document.createElement('img');img.src=ico;img.style.cssText='width:16px;height:16px;filter:grayscale(1) contrast(1.2);border-radius:4px;';
+        const sp=document.createElement('span');sp.textContent=lbl;
+        el.appendChild(img);el.appendChild(sp);el.style.display='inline-flex';bar.appendChild(el);
+        requestAnimationFrame(()=>el.classList.add('visible'));
+      } else{el.style.display='inline-flex';requestAnimationFrame(()=>el.classList.add('visible'));}
+      return el;
+    }
+    function hideTask(id){const el=document.getElementById(id);if(!el)return;el.classList.remove('visible');setTimeout(()=>{if(document.getElementById(id)===el)el.style.display='none';},180);}
+    function renderIcons(){
+      const d=document.getElementById('icons');d.innerHTML='';
+      iconList.forEach(icon=>{
+        if(icon.dynamic)icon.img=document.getElementById('profile-pic').src||defaultProfilePic;
+        const node=document.getElementById('icon-template').content.cloneNode(true);
+        node.querySelector('img').src=icon.img;node.querySelector('span').textContent=icon.label;
+        const wrap=node.querySelector('.icon');
+        if(icon.type==='notepad')wrap.onclick=toggleNotepad;
+        else if(icon.type==='terminal')wrap.onclick=toggleTerminal;
+        else if(icon.type==='music')wrap.onclick=toggleMusicPlayer;
+        else if(icon.type==='bio')wrap.onclick=toggleBio;
+        d.appendChild(node);
+      });
+    }
+    function setWallpaper(s){document.getElementById('wallpaper').src=s;localStorage.setItem('desktop_wallpaper',s);}
+    function setProfilePic(s){document.getElementById('profile-pic').src=s;localStorage.setItem('desktop_profile_pic',s);}
+    function setProfileName(n){document.getElementById('profile-name').textContent=n;localStorage.setItem('desktop_profile_name',n);}
+    function loadFromStorage(){
+      setWallpaper(localStorage.getItem('desktop_wallpaper')||defaultWallpapers[0]);
+      setProfilePic(localStorage.getItem('desktop_profile_pic')||defaultProfilePic);
+      setProfileName(localStorage.getItem('desktop_profile_name')||defaultProfileName);
+      iconList=[...defaultIcons];
+      lanyardId=localStorage.getItem('lanyard_id')||lanyardId;
+      customText=localStorage.getItem('custom_text')||"";
+      setTheme(localStorage.getItem('yejs_theme')||'default');
+      renderIcons();renderPlaylist();fetchLanyard();
+    }
+ 
+    /* WINDOWS */
+    function makeDraggable(h,m){
+      let dr=false,sx=0,sy=0,sl=0,st=0;
+      const start=(cx,cy)=>{dr=true;const r=m.getBoundingClientRect();sx=cx;sy=cy;sl=r.left;st=r.top;m.style.left=r.left+'px';m.style.top=r.top+'px';m.style.right='auto';m.style.bottom='auto';document.body.style.cursor='grabbing';};
+      const move=(cx,cy)=>{if(!dr)return;m.style.left=(sl+cx-sx)+'px';m.style.top=(st+cy-sy)+'px';};
+      const end=()=>{dr=false;document.body.style.cursor='';};
+      h.addEventListener('mousedown',e=>start(e.clientX,e.clientY));
+      window.addEventListener('mousemove',e=>move(e.clientX,e.clientY));
+      window.addEventListener('mouseup',end);
+      h.addEventListener('touchstart',e=>{const t=e.touches[0];start(t.clientX,t.clientY);},{passive:true});
+      window.addEventListener('touchmove',e=>{const t=e.touches[0];if(t)move(t.clientX,t.clientY);},{passive:true});
+      window.addEventListener('touchend',end);
+    }
+    function centerElement(el){el.style.right='auto';el.style.bottom='auto';const r=el.getBoundingClientRect();el.style.left=Math.max(8,Math.round((window.innerWidth-r.width)/2))+'px';el.style.top=Math.max(8,Math.round((window.innerHeight-r.height)/2))+'px';}
+    function bringToFront(el){document.querySelectorAll('.window').forEach(w=>{if(w!==el)w.style.zIndex='18';});el.style.zIndex='19';}
+ 
+    function toggleMusicPlayer(){
+      const w=document.getElementById('music-window');
+      if(w.style.display==='block'){w.classList.remove('visible');setTimeout(()=>w.style.display='none',180);hideTask('task-mpv');}
+      else{w.style.display='block';centerElement(w);requestAnimationFrame(()=>w.classList.add('visible'));const t=ensureTask('task-mpv','mpv','./assets/icons/KU2GZgmQXz.png');t.onclick=toggleMusicPlayer;renderPlaylist();}
+    }
+    function toggleNotepad(){
+      const w=document.getElementById('notepad-window');
+      if(w.style.display==='block'){w.classList.remove('visible');setTimeout(()=>w.style.display='none',180);hideTask('task-xed');}
+      else{w.style.display='block';centerElement(w);requestAnimationFrame(()=>w.classList.add('visible'));const t=ensureTask('task-xed','xed','./assets/icons/VAtuAVJFG3.png');t.onclick=toggleNotepad;}
+    }
+    function toggleBio(){
+      const w=document.getElementById('bio-window');
+      if(w.style.display==='block'){w.classList.remove('visible');setTimeout(()=>w.style.display='none',180);hideTask('task-bio');}
+      else{updateBioContent();w.style.display='block';centerElement(w);requestAnimationFrame(()=>w.classList.add('visible'));const t=ensureTask('task-bio','bio',document.getElementById('profile-pic').src||defaultProfilePic);t.onclick=toggleBio;}
+    }
+    function toggleTerminal(){
+      const w=document.getElementById('terminal-window');
+      if(w.style.display==='block'){w.classList.remove('visible');setTimeout(()=>w.style.display='none',180);hideTask('task-kitty');}
+      else{w.style.display='block';centerElement(w);document.getElementById('terminal-output').focus();requestAnimationFrame(()=>w.classList.add('visible'));const t=ensureTask('task-kitty','kitty','./assets/icons/77Ai7oI52h.png');t.onclick=toggleTerminal;}
+    }
+ 
+    function updateClock(){document.querySelector('.clock').textContent=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date()).toLowerCase();}
+    setInterval(updateClock,1000);updateClock();
+ 
+    function showProfilePopup(){
+      const p=document.getElementById('profile-popup'),g=document.getElementById('profile-group').getBoundingClientRect();
+      p.style.display='flex';
+      window.innerWidth>=701?(p.style.left=Math.max(8,g.left-12)+'px',p.style.right='auto'):(p.style.left='8px',p.style.right='8px');
+      p.style.bottom='72px';void p.offsetHeight;p.classList.add('popup-visible');
+    }
+    function hideProfilePopup(){
+      const p=document.getElementById('profile-popup');
+      if(!p.classList.contains('popup-visible')){p.style.display='none';return;}
+      p.addEventListener('transitionend',function f(){p.removeEventListener('transitionend',f);if(!p.classList.contains('popup-visible'))p.style.display='none';});
+      p.classList.remove('popup-visible');
+    }
+    document.getElementById('profile-group').onclick=()=>{const p=document.getElementById('profile-popup');p.style.display==='flex'?hideProfilePopup():showProfilePopup();};
+    document.body.addEventListener('mousedown',e=>{const p=document.getElementById('profile-popup'),g=document.getElementById('profile-group');if(p.style.display==='flex'&&!p.contains(e.target)&&!g.contains(e.target))hideProfilePopup();});
+ 
+    function fetchLanyard(){
+      const popup=document.getElementById('profile-popup');
+      const pfp=popup.querySelector('.pfp'),name=popup.querySelector('.name'),status=popup.querySelector('.status'),ctext=popup.querySelector('.custom-text');
+      pfp.src='';name.textContent='';status.innerHTML='';ctext.textContent=customText||'yejs.lol';
+      if(!lanyardId)return;
+      fetch(`https://api.lanyard.rest/v1/users/${lanyardId}`).then(r=>r.json()).then(data=>{
+        if(data&&data.success&&data.data){
+          const d=data.data;
+          const av=d.discord_user.avatar?`https://cdn.discordapp.com/avatars/${d.discord_user.id}/${d.discord_user.avatar}.png?size=128`:`https://cdn.discordapp.com/embed/avatars/0.png`;
+          pfp.src=av;document.getElementById('profile-pic').src=av;
+          name.textContent='yejs';document.getElementById('profile-name').textContent='yejs';
+          const st=d.discord_status;
+          const dot=document.createElement('span');dot.className='status-dot';
+          dot.style.background={online:'#fff',idle:'#bbb',dnd:'#888'}[st]||'#444';
+          status.appendChild(dot);status.append(st.charAt(0).toUpperCase()+st.slice(1));
+          updateBioContent();renderIcons();
+        }
+      }).catch(()=>{});
+    }
+    function updateBioContent(){
+      const bp=document.getElementById('bio-pfp'),bn=document.getElementById('bio-name'),bc=document.getElementById('bio-custom');
+      if(!bp||!bn)return;
+      bp.src=document.getElementById('profile-pic').src||defaultProfilePic;
+      bn.textContent='yejs';
+      bc.textContent='linux user for half a year (endeavouros)\ni listen to boolymon\n1v1 me on ufc';
+    }
+ 
+    document.addEventListener('DOMContentLoaded',()=>{
+      makeDraggable(document.getElementById('notepad-drag'),  document.getElementById('notepad-window'));
+      makeDraggable(document.getElementById('terminal-drag'), document.getElementById('terminal-window'));
+      makeDraggable(document.getElementById('music-drag'),    document.getElementById('music-window'));
+      makeDraggable(document.getElementById('bio-drag'),      document.getElementById('bio-window'));
+      document.querySelectorAll('.window').forEach(w=>w.addEventListener('mousedown',e=>bringToFront(e.currentTarget)));
+      document.getElementById('notepad-close').onclick=toggleNotepad;
+      document.getElementById('terminal-close').onclick=toggleTerminal;
+      document.getElementById('music-close').onclick=toggleMusicPlayer;
+      document.getElementById('bio-close').onclick=toggleBio;
+      document.getElementById('loop').onclick=toggleLoop;
+      document.getElementById('play').onclick=togglePlay;
+      document.getElementById('prev').onclick=prevTrack;
+      document.getElementById('next').onclick=nextTrack;
+ 
+      const out=document.getElementById('terminal-output');
+      const prompt='ス  ~ ';let cur='';
+      const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+      const line=html=>{const d=document.createElement('div');d.innerHTML=html;out.appendChild(d);};
+      const showPrompt=()=>{const d=document.createElement('div');const sp=document.createElement('span');sp.id='terminal-current-input';sp.textContent=cur;d.innerHTML=esc(prompt);d.appendChild(sp);out.appendChild(d);out.scrollTop=out.scrollHeight;};
+      const reset=()=>{cur='';out.innerHTML='';showPrompt();};
+      reset();
+      out.addEventListener('keydown',e=>{
+        if(e.key==='Backspace'){e.preventDefault();cur=cur.slice(0,-1);const s=document.getElementById('terminal-current-input');if(s)s.textContent=cur;return;}
+        if(e.key==='Enter'){
+          e.preventDefault();const v=cur.trim();
+          if(v){
+            if(v==='magic')line('the pibble army is watching you');
+            else if(v==='yejs')line('yejs.lol — the one and only');
+            else if(v==='clear'){reset();return;}
+            else line('error');
+          }
+          cur='';showPrompt();
+          out.querySelectorAll('#terminal-current-input').forEach((s,i,a)=>{if(i!==a.length-1)s.removeAttribute('id');});
+          return;
+        }
+        if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){cur+=e.key;const s=document.getElementById('terminal-current-input');if(s)s.textContent=cur;}
+      });
+    });
+ 
+    window.addEventListener('resize',()=>{
+      document.querySelectorAll('.window').forEach(w=>{
+        const r=w.getBoundingClientRect();let l=r.left,t=r.top;
+        const ml=window.innerWidth-r.width-8,mt=window.innerHeight-r.height-8;
+        if(l>ml)l=Math.max(8,ml);if(t>mt)t=Math.max(8,mt);
+        if(l<8)l=8;if(t<8)t=8;
+        w.style.left=l+'px';w.style.top=t+'px';
+      });
+    });
+ 
+    window.addEventListener('contextmenu',e=>{e.preventDefault();window.open('https://www.google.com/search?q=how+do+i+kill+myself','_blank');});
+    loadFromStorage();
+  </script>
+</body>
+</html>
